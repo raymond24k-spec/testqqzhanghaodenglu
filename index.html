@@ -1,0 +1,974 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dify Chatflow 会话演示 · 测试6（内测页）</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!--
+    本页对接 Dify 新应用（index_test6）；API 密钥见脚本内 DIFY_API_KEY。
+    切勿将含真实 Key 的文件提交到公开仓库或对外静态托管。
+    若 fetch 报 CORS：先用本地静态服务器打开本目录（如 npx serve .）；仍失败则需后端转发。
+  -->
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900 antialiased">
+  <div class="mx-auto flex min-h-screen max-w-[1400px] flex-col gap-4 p-4 lg:h-screen lg:min-h-screen lg:p-6">
+    <header class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <h1 class="text-lg font-semibold tracking-tight text-slate-800">Dify Chatflow · 测试6</h1>
+      <p class="mt-2 text-xs leading-relaxed text-slate-500">
+        内测演示：用浏览器即可对话；请勿输入真实账号密码等敏感信息。若打不开或报网络错误，请将页面链接发给管理员排查（含跨域与密钥）。
+      </p>
+    </header>
+
+    <main class="grid min-h-0 flex-1 gap-4 lg:grid-cols-[1fr_minmax(280px,360px)] lg:items-stretch lg:gap-6">
+      <!-- 左侧：聊天 -->
+      <section class="flex min-h-[min(720px,calc(100vh-12rem))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:min-h-[calc(100vh-10rem)]">
+        <div class="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
+          <span class="text-sm font-semibold text-slate-800">会话演示</span>
+          <span id="chatHint" class="text-right text-xs text-slate-400">买家 / 卖家在左侧 · 助手在右侧</span>
+        </div>
+        <div id="chatScroll" class="min-h-0 flex-1 space-y-3 overflow-y-auto bg-slate-50/80 px-3 py-4">
+          <p id="emptyChat" class="py-12 text-center text-sm text-slate-400">发送一条买家或卖家消息开始对话</p>
+        </div>
+      </section>
+
+      <!-- 右侧：状态 + 输入 -->
+      <aside class="flex flex-col gap-4">
+        <button
+          type="button"
+          id="btnNewChat"
+          class="w-full rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-violet-500/35 ring-1 ring-violet-500/40 transition hover:bg-violet-700 hover:shadow-lg hover:shadow-violet-500/40 active:bg-violet-800 active:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 focus-visible:ring-offset-2"
+        >
+          开启新一轮对话
+        </button>
+        <div
+          id="statusCard"
+          class="rounded-2xl border border-slate-200 bg-slate-100 p-5 shadow-sm transition-colors duration-300"
+        >
+          <h2 class="text-sm font-semibold text-slate-700">系统状态看板</h2>
+          <p id="statusTitle" class="mt-2 text-base font-medium text-slate-800">等待模型返回</p>
+          <p id="statusDetail" class="mt-1 text-xs text-slate-500">发送消息后，将根据助手回复（answer）中的标记更新此区域。</p>
+        </div>
+
+        <div
+          id="flowProgressCard"
+          class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+        >
+          <h2 class="text-sm font-semibold text-slate-700">流程进度看板</h2>
+          <p class="mt-1 text-xs text-slate-500">由会话内识图与用户话术推断并单调累计；仅含 Chatflow 返回的进度块时更新。</p>
+          <ul id="flowProgressList" class="mt-3 list-none space-y-2.5 text-sm"></ul>
+        </div>
+
+        <div class="grid flex-1 grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+          <div class="flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <label class="text-sm font-medium text-slate-700">买家模拟</label>
+            <textarea
+              id="buyerInput"
+              rows="4"
+              placeholder="输入买家话术…（可粘贴截图 Ctrl+V）"
+              class="mt-2 flex-1 resize-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none ring-emerald-500/20 focus:border-emerald-400 focus:bg-white focus:ring-4"
+            ></textarea>
+            <input type="file" id="buyerFile" accept="image/*" class="hidden" />
+            <div class="mt-2 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                id="buyerPickImage"
+                class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 shadow-sm hover:bg-slate-50 disabled:opacity-50"
+              >
+                附图
+              </button>
+              <span id="buyerFileHint" class="hidden max-w-[200px] truncate text-xs text-slate-500"></span>
+              <button type="button" id="buyerClearImage" class="hidden text-xs text-slate-400 underline hover:text-slate-600">
+                移除图片
+              </button>
+            </div>
+            <button
+              type="button"
+              id="buyerSend"
+              class="mt-3 inline-flex items-center justify-center rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              发送
+            </button>
+          </div>
+          <div class="flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <label class="text-sm font-medium text-slate-700">卖家模拟</label>
+            <textarea
+              id="sellerInput"
+              rows="4"
+              placeholder="输入卖家话术…（可粘贴截图 Ctrl+V）"
+              class="mt-2 flex-1 resize-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none ring-sky-500/20 focus:border-sky-400 focus:bg-white focus:ring-4"
+            ></textarea>
+            <input type="file" id="sellerFile" accept="image/*" class="hidden" />
+            <div class="mt-2 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                id="sellerPickImage"
+                class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 shadow-sm hover:bg-slate-50 disabled:opacity-50"
+              >
+                附图
+              </button>
+              <span id="sellerFileHint" class="hidden max-w-[200px] truncate text-xs text-slate-500"></span>
+              <button type="button" id="sellerClearImage" class="hidden text-xs text-slate-400 underline hover:text-slate-600">
+                移除图片
+              </button>
+            </div>
+            <button
+              type="button"
+              id="sellerSend"
+              class="mt-3 inline-flex items-center justify-center rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              发送
+            </button>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script>
+    /** Chatflow：POST /v1/chat-messages，用户话术放在顶层 query；inputs 为应用变量（无变量时用 {}）。 */
+    const DIFY_API_URL = 'https://api.dify.ai/v1/chat-messages';
+    const DIFY_V1_BASE = DIFY_API_URL.replace(/\/chat-messages\/?$/, '');
+    const DIFY_FILES_UPLOAD_URL = `${DIFY_V1_BASE}/files/upload`;
+    /** 测试6 演示页 API 密钥（勿提交到公开仓库）。 */
+    const DIFY_API_KEY = 'app-RVNQY5ac23uigdLMhkSfCYtA';
+    /** 与正式版用户 ID 区分，便于在 Dify 日志里辨认测试流量（可不改）。 */
+    const DIFY_USER = 'demo-test6-user';
+    /**
+     * 与 Dify 预览一致：同一会话才能累加会话变量（如 retry_streak）。
+     * 仅保存在内存：刷新页面 conversation_id 丢失 → 新会话，retry 等会归零（不读写 sessionStorage，避免异常）。
+     */
+    let conversationId = null;
+
+    /** 从 blocking 响应中尽量取出 answer / conversation_id（不同版本字段可能略有差异） */
+    function extractChatMessagePayload(json) {
+      if (!json || typeof json !== 'object') {
+        return { answerText: '', cid: '' };
+      }
+      const rawAns = json.answer ?? json?.data?.answer;
+      const answerText =
+        typeof rawAns === 'string' ? rawAns : rawAns != null ? String(rawAns) : '';
+      const rawCid = json.conversation_id ?? json?.data?.conversation_id;
+      const cid = typeof rawCid === 'string' && rawCid.length > 0 ? rawCid : '';
+      return { answerText, cid };
+    }
+
+    /** 调试：为 true 时助手气泡保留文末 [STATE:…]（与 Dify 预览一致）；上线前改 false。 */
+    const DEBUG_SHOW_STATE_MARKERS = true;
+
+    /**
+     * 发送去抖（与 docs/sop/dify-implementation-plan.md §4.11 一致）：不立刻 POST Dify，
+     * 短静默 7s 或自首条起满 30s 再将本角色本窗口内多条合并为一次请求。
+     */
+    const DEBOUNCE_IDLE_MS = 7_000;
+    const DEBOUNCE_MAX_WAIT_MS = 30_000;
+    const ENABLE_SEND_DEBOUNCE = true;
+
+    /** @typedef {{ text: string, file: File | null }} DebouncedPart */
+    /** @type {Record<'buyer'|'seller', DebouncedPart[]>} */
+    const debounceBuffers = { buyer: [], seller: [] };
+    /** @type {Record<'buyer'|'seller', number | null>} */
+    const debounceFirstTs = { buyer: null, seller: null };
+    /** @type {Record<'buyer'|'seller', ReturnType<typeof setTimeout> | null>} */
+    const debounceIdleTimer = { buyer: null, seller: null };
+    /** @type {Record<'buyer'|'seller', ReturnType<typeof setTimeout> | null>} */
+    const debounceMaxTimer = { buyer: null, seller: null };
+    /** @type {Record<'buyer'|'seller', boolean>} */
+    const debounceFlushing = { buyer: false, seller: false };
+
+    function clearDebounceTimers(role) {
+      if (debounceIdleTimer[role]) {
+        clearTimeout(debounceIdleTimer[role]);
+        debounceIdleTimer[role] = null;
+      }
+      if (debounceMaxTimer[role]) {
+        clearTimeout(debounceMaxTimer[role]);
+        debounceMaxTimer[role] = null;
+      }
+    }
+
+    function resetDebounceState() {
+      clearDebounceTimers('buyer');
+      clearDebounceTimers('seller');
+      debounceBuffers.buyer = [];
+      debounceBuffers.seller = [];
+      debounceFirstTs.buyer = null;
+      debounceFirstTs.seller = null;
+      debounceFlushing.buyer = false;
+      debounceFlushing.seller = false;
+    }
+
+    function scheduleDebounce(role) {
+      if (debounceIdleTimer[role]) {
+        clearTimeout(debounceIdleTimer[role]);
+        debounceIdleTimer[role] = null;
+      }
+      debounceIdleTimer[role] = setTimeout(() => {
+        debounceIdleTimer[role] = null;
+        void flushDebounceBuffer(role);
+      }, DEBOUNCE_IDLE_MS);
+
+      if (debounceFirstTs[role] == null && debounceBuffers[role].length > 0) {
+        debounceFirstTs[role] = Date.now();
+        if (debounceMaxTimer[role]) {
+          clearTimeout(debounceMaxTimer[role]);
+          debounceMaxTimer[role] = null;
+        }
+        debounceMaxTimer[role] = setTimeout(() => {
+          debounceMaxTimer[role] = null;
+          void flushDebounceBuffer(role);
+        }, DEBOUNCE_MAX_WAIT_MS);
+      }
+    }
+
+    /** 若两者同时出现：SUCCESS 视为终态，优先于 ABNORMAL */
+    const MARK_SUCCESS = '[STATE: SUCCESS]';
+    const MARK_ABNORMAL = '[STATE: ABNORMAL]';
+    const MARK_RETRY = '[STATE: RETRY]';
+    /**
+     * 判断是否为「静默」类回复：与 [silent] 模糊相近则不生助手气泡。
+     * 短文本 + 宽松括号/空白/标点 + 全角括号/圆括号 + 相对 [silent] 的小编辑距离。
+     * 无括号纯单词匹配收紧长度，避免把 silently 等长词误判。
+     */
+    function levenshtein(a, b) {
+      const m = a.length;
+      const n = b.length;
+      if (m === 0) return n;
+      if (n === 0) return m;
+      const dp = new Array(n + 1);
+      for (let j = 0; j <= n; j++) dp[j] = j;
+      for (let i = 1; i <= m; i++) {
+        let prev = dp[0];
+        dp[0] = i;
+        for (let j = 1; j <= n; j++) {
+          const tmp = dp[j];
+          const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+          dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + cost);
+          prev = tmp;
+        }
+      }
+      return dp[n];
+    }
+
+    function isSilentLikeAnswer(text) {
+      if (text == null || typeof text !== 'string') return false;
+      const raw = text.trim();
+      if (!raw.length) return false;
+      if (raw.length > 48) return false;
+
+      const soft = raw.replace(/\s+/g, ' ').trim();
+      const tail = String.raw`[\s!.。!！…,，;；:~～、'"）\]]*`;
+      if (new RegExp(`^\\[\\s*silent\\s*\\]${tail}$`, 'i').test(soft)) return true;
+      if (new RegExp(`^[【]\\s*silent\\s*[】]${tail}$`, 'i').test(soft)) return true;
+      if (new RegExp(`^\\(\\s*silent\\s*\\)${tail}$`, 'i').test(soft)) return true;
+      if (new RegExp(`^<\\s*silent\\s*>${tail}$`, 'i').test(soft)) return true;
+
+      let compact = raw
+        .toLowerCase()
+        .replace(/\*+/g, '')
+        .replace(/[［【『«]/g, '[')
+        .replace(/[］】』»]/g, ']')
+        .replace(/\s+/g, '');
+      compact = compact.replace(/^[`'"「『]+/, '');
+      compact = compact.replace(/[`'"。.。!！…,，;；:、）\]]+$/g, '');
+
+      if (compact === '[silent]' || compact === 'silent') return true;
+      if (compact === '(silent)' || compact === '<silent>') return true;
+
+      if (compact.length <= 16) {
+        if (levenshtein(compact, '[silent]') <= 2) return true;
+        if (levenshtein(compact, '(silent)') <= 2) return true;
+      }
+      // 仅裸词 silent 的拼写误差（长度收紧，避免匹配 silently 等）
+      if (!/[<\[\(]/.test(compact) && compact.length <= 6) {
+        if (levenshtein(compact, 'silent') <= 2) return true;
+      }
+      return false;
+    }
+
+    /** 自 answer 末尾剥离 [[WORKFLOW_PROGRESS:{...}]]，供气泡展示与 JSON 解析 */
+    function stripWorkflowProgressMarker(text) {
+      if (text == null || typeof text !== 'string') {
+        return { display: '', progress: null };
+      }
+      const marker = '[[WORKFLOW_PROGRESS:';
+      const idx = text.lastIndexOf(marker);
+      if (idx === -1) {
+        return { display: text, progress: null };
+      }
+      const close = text.indexOf(']]', idx + marker.length);
+      if (close === -1) {
+        return { display: text, progress: null };
+      }
+      const jsonStr = text.slice(idx + marker.length, close).trim();
+      let progress = null;
+      try {
+        progress = JSON.parse(jsonStr);
+      } catch {
+        progress = null;
+      }
+      const display = (text.slice(0, idx) + text.slice(close + 2)).trimEnd();
+      return { display, progress };
+    }
+
+    const FLOW_PROGRESS_STEPS = [
+      { key: 'p1', label: '已进入 TIM 账密登录环节' },
+      { key: 'p2', label: '完成短信身份验证' },
+      { key: 'p3', label: '出现验证码登录' },
+      { key: 'p4', label: '登录成功' },
+    ];
+
+    function updateFlowProgressBoard(progress) {
+      const list = document.getElementById('flowProgressList');
+      if (!list) return;
+      list.replaceChildren();
+      for (const step of FLOW_PROGRESS_STEPS) {
+        const li = document.createElement('li');
+        li.className = 'flex items-start gap-2';
+        const mark = document.createElement('span');
+        const ok = progress && progress[step.key] === true;
+        mark.textContent = ok ? '✓' : '○';
+        mark.className = ok ? 'shrink-0 font-semibold text-emerald-600' : 'shrink-0 text-slate-300';
+        const lab = document.createElement('span');
+        lab.textContent = step.label;
+        lab.className = ok ? 'text-slate-800' : 'text-slate-500';
+        li.appendChild(mark);
+        li.appendChild(lab);
+        list.appendChild(li);
+      }
+    }
+
+    updateFlowProgressBoard(null);
+
+    /** 仅用于气泡展示；状态检测须使用剥离前的完整文本 */
+    function stripStateMarkersForDisplay(text) {
+      if (text == null || typeof text !== 'string') return '';
+      return text.replace(/(?:\s*\[STATE:\s*[^\]]+\])+$/gi, '').trimEnd();
+    }
+
+    /** 助手气泡：渲染 `![alt](https://...)`（仅 https，防 XSS） */
+    function fillAssistantMessageEl(container, text, showRawState) {
+      const src =
+        showRawState ? String(text) : stripStateMarkersForDisplay(String(text));
+      container.replaceChildren();
+      const re = /!\[([^\]]*)\]\((https:\/\/[^)\s]+)\)/g;
+      const parts = [];
+      let last = 0;
+      let m;
+      while ((m = re.exec(src)) !== null) {
+        if (m.index > last) {
+          parts.push({ type: 'text', value: src.slice(last, m.index) });
+        }
+        parts.push({ type: 'img', alt: m[1] || '', url: m[2] });
+        last = re.lastIndex;
+      }
+      if (last < src.length) {
+        parts.push({ type: 'text', value: src.slice(last) });
+      }
+      if (parts.length === 0) {
+        parts.push({ type: 'text', value: src });
+      }
+      for (const p of parts) {
+        if (p.type === 'text') {
+          const d = document.createElement('div');
+          d.className = 'whitespace-pre-wrap break-words leading-relaxed';
+          d.textContent = p.value;
+          container.appendChild(d);
+        } else {
+          const img = document.createElement('img');
+          img.src = p.url;
+          img.alt = p.alt || '插图';
+          img.className =
+            'my-2 block max-h-72 max-w-full rounded-lg border border-violet-200/80 object-contain';
+          img.loading = 'lazy';
+          /** 勿设 no-referrer：阿里云 OSS 若关闭「允许空 Referer」，无 Referer 的请求会 403，导致此处裂图。 */
+          img.onerror = function onImgErr() {
+            img.remove();
+            const wrap = document.createElement('div');
+            wrap.className = 'my-2 rounded-lg border border-amber-200 bg-amber-50 px-2 py-2 text-xs text-amber-900';
+            const a = document.createElement('a');
+            a.href = p.url;
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            a.className = 'break-all font-medium text-violet-700 underline';
+            a.textContent = p.url;
+            wrap.appendChild(document.createTextNode('图片未嵌入显示（常为 OSS 防盗链或跨域策略）。请点此在新标签页打开：'));
+            wrap.appendChild(document.createElement('br'));
+            wrap.appendChild(a);
+            container.appendChild(wrap);
+          };
+          container.appendChild(img);
+        }
+      }
+    }
+    const chatScroll = document.getElementById('chatScroll');
+    /** 每次重置聊天区后会重新插入 #emptyChat，故用 id 查询 */
+    const statusCard = document.getElementById('statusCard');
+    const statusTitle = document.getElementById('statusTitle');
+    const statusDetail = document.getElementById('statusDetail');
+    const buyerInput = document.getElementById('buyerInput');
+    const sellerInput = document.getElementById('sellerInput');
+    const buyerSend = document.getElementById('buyerSend');
+    const sellerSend = document.getElementById('sellerSend');
+    const buyerFile = document.getElementById('buyerFile');
+    const sellerFile = document.getElementById('sellerFile');
+    const buyerPickImage = document.getElementById('buyerPickImage');
+    const sellerPickImage = document.getElementById('sellerPickImage');
+    const buyerFileHint = document.getElementById('buyerFileHint');
+    const sellerFileHint = document.getElementById('sellerFileHint');
+    const buyerClearImage = document.getElementById('buyerClearImage');
+    const sellerClearImage = document.getElementById('sellerClearImage');
+
+    function syncFileHint(role) {
+      const isBuyer = role === 'buyer';
+      const inp = isBuyer ? buyerFile : sellerFile;
+      const hint = isBuyer ? buyerFileHint : sellerFileHint;
+      const clr = isBuyer ? buyerClearImage : sellerClearImage;
+      const f = inp?.files?.[0];
+      if (f && hint && clr) {
+        hint.textContent = f.name;
+        hint.classList.remove('hidden');
+        clr.classList.remove('hidden');
+      } else if (hint && clr) {
+        hint.textContent = '';
+        hint.classList.add('hidden');
+        clr.classList.add('hidden');
+      }
+    }
+
+    buyerPickImage?.addEventListener('click', () => buyerFile?.click());
+    sellerPickImage?.addEventListener('click', () => sellerFile?.click());
+    buyerFile?.addEventListener('change', () => syncFileHint('buyer'));
+    sellerFile?.addEventListener('change', () => syncFileHint('seller'));
+    buyerClearImage?.addEventListener('click', () => {
+      if (buyerFile) buyerFile.value = '';
+      syncFileHint('buyer');
+    });
+    sellerClearImage?.addEventListener('click', () => {
+      if (sellerFile) sellerFile.value = '';
+      syncFileHint('seller');
+    });
+
+    /** @param {'buyer'|'seller'} role */
+    function assignImageFileToRole(role, file) {
+      const fileInput = role === 'buyer' ? buyerFile : sellerFile;
+      if (!fileInput || !file || typeof file.type !== 'string' || !file.type.startsWith('image/')) {
+        return false;
+      }
+      const dt = new DataTransfer();
+      dt.items.add(file);
+      fileInput.files = dt.files;
+      syncFileHint(role);
+      return true;
+    }
+
+    function fileFromClipboardItem(item) {
+      if (!item || item.kind !== 'file') return null;
+      const type = item.type || '';
+      if (!type.startsWith('image/')) return null;
+      const blob = item.getAsFile();
+      if (!blob) return null;
+      const ext = (type.split('/')[1] || 'png').split('+')[0];
+      const name =
+        blob.name && /\.[a-z0-9]+$/i.test(blob.name) ? blob.name : `paste-${Date.now()}.${ext}`;
+      return new File([blob], name, { type: blob.type || type });
+    }
+
+    /**
+     * 在对应输入框粘贴：支持剪贴板图片（与「附图」共用一张待发送图）。
+     * 若同时含文字，在阻止默认行为后把纯文本插入光标处。
+     */
+    function bindPasteImage(textareaEl, role) {
+      textareaEl?.addEventListener('paste', (ev) => {
+        const items = ev.clipboardData?.items;
+        if (!items?.length) return;
+        let pasted = null;
+        for (let i = 0; i < items.length; i++) {
+          pasted = fileFromClipboardItem(items[i]);
+          if (pasted) break;
+        }
+        if (!pasted) return;
+
+        ev.preventDefault();
+        const plain = ev.clipboardData.getData('text/plain') || '';
+        assignImageFileToRole(role, pasted);
+
+        if (plain.length && textareaEl) {
+          const start = textareaEl.selectionStart ?? textareaEl.value.length;
+          const end = textareaEl.selectionEnd ?? textareaEl.value.length;
+          const v = textareaEl.value;
+          textareaEl.value = v.slice(0, start) + plain + v.slice(end);
+          const pos = start + plain.length;
+          textareaEl.setSelectionRange(pos, pos);
+        }
+        textareaEl?.focus();
+      });
+    }
+
+    bindPasteImage(buyerInput, 'buyer');
+    bindPasteImage(sellerInput, 'seller');
+
+    /** @returns {'success'|'abnormal'|'retry'|'neutral'} */
+    function detectState(text) {
+      if (text.includes(MARK_SUCCESS)) return 'success';
+      if (text.includes(MARK_ABNORMAL)) return 'abnormal';
+      if (text.includes(MARK_RETRY)) return 'retry';
+      return 'neutral';
+    }
+
+    function setDashboard(state, detailText) {
+      statusCard.className =
+        'rounded-2xl border p-5 shadow-sm transition-colors duration-300 ';
+      if (state === 'success') {
+        statusCard.className +=
+          'border-emerald-300 bg-emerald-100';
+        statusTitle.textContent = '处理成功';
+      } else if (state === 'abnormal') {
+        statusCard.className +=
+          'border-pink-300 bg-pink-100';
+        statusTitle.textContent = '异地登录处理中';
+      } else if (state === 'retry') {
+        statusCard.className +=
+          'border-amber-200 bg-amber-50';
+        statusTitle.textContent = '需等待 / 重试 / 补材料';
+      } else if (state === 'error') {
+        statusCard.className +=
+          'border-amber-300 bg-amber-50';
+        statusTitle.textContent = '请求异常';
+      } else {
+        statusCard.className +=
+          'border-slate-200 bg-slate-100';
+        statusTitle.textContent = '等待模型返回';
+      }
+      statusDetail.textContent = detailText || '';
+    }
+
+    function nowShort() {
+      const d = new Date();
+      return d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function hideEmpty() {
+      const el = document.getElementById('emptyChat');
+      if (el) el.classList.add('hidden');
+    }
+
+    function resetConversation() {
+      resetDebounceState();
+      conversationId = null;
+      if (buyerFile) buyerFile.value = '';
+      if (sellerFile) sellerFile.value = '';
+      syncFileHint('buyer');
+      syncFileHint('seller');
+      chatScroll.replaceChildren();
+      const p = document.createElement('p');
+      p.id = 'emptyChat';
+      p.className = 'py-12 text-center text-sm text-slate-400';
+      p.textContent = '发送一条买家或卖家消息开始对话';
+      chatScroll.appendChild(p);
+      setDashboard(
+        'neutral',
+        '已重置本地会话：下一条消息将新建 Dify conversation（retry_streak 等会话变量重新计数）。',
+      );
+      updateFlowProgressBoard(null);
+    }
+
+    function scrollChatToBottom() {
+      chatScroll.scrollTop = chatScroll.scrollHeight;
+      requestAnimationFrame(() => {
+        chatScroll.scrollTop = chatScroll.scrollHeight;
+      });
+    }
+
+    /**
+     * @param {'buyer'|'seller'|'system'|'assistant'} kind
+     * @param {string} label
+     * @param {string} text
+     * @param {{ thumbnailSrc?: string | null }} [opts]
+     */
+    function appendBubble(kind, label, text, opts) {
+      const options = opts || {};
+      hideEmpty();
+      const wrap = document.createElement('div');
+      wrap.className = 'flex w-full';
+
+      const inner = document.createElement('div');
+      inner.className = 'max-w-[85%] rounded-2xl px-3 py-2 text-sm shadow-sm';
+
+      const meta = document.createElement('div');
+      meta.className = 'mb-1 flex flex-wrap items-center gap-2 text-[11px] opacity-90';
+
+      const lab = document.createElement('span');
+      lab.className = 'font-semibold';
+      lab.textContent = label;
+
+      const time = document.createElement('span');
+      time.textContent = nowShort();
+
+      meta.appendChild(lab);
+      meta.appendChild(time);
+
+      const body = document.createElement('div');
+      body.className = 'space-y-2';
+      if (options.thumbnailSrc && (kind === 'buyer' || kind === 'seller')) {
+        const img = document.createElement('img');
+        img.src = options.thumbnailSrc;
+        img.alt = '附图';
+        img.className =
+          'max-h-40 max-w-full rounded-lg border border-slate-200/80 object-contain';
+        body.appendChild(img);
+      }
+      const textEl = document.createElement('div');
+      const showRawAssistant =
+        kind === 'assistant' && DEBUG_SHOW_STATE_MARKERS;
+      if (kind === 'assistant') {
+        textEl.className = 'space-y-1';
+        fillAssistantMessageEl(textEl, text, showRawAssistant);
+      } else {
+        textEl.className = 'whitespace-pre-wrap break-words leading-relaxed';
+        textEl.textContent = stripStateMarkersForDisplay(text);
+      }
+      body.appendChild(textEl);
+
+      inner.prepend(body);
+      inner.prepend(meta);
+
+      if (kind === 'buyer') {
+        wrap.classList.add('justify-start');
+        inner.classList.add('border', 'border-sky-200', 'bg-sky-100', 'text-slate-900', 'rounded-bl-md');
+      } else if (kind === 'seller') {
+        wrap.classList.add('justify-start');
+        inner.classList.add('border', 'border-emerald-200', 'bg-emerald-100', 'text-slate-900', 'rounded-bl-md');
+      } else if (kind === 'assistant') {
+        wrap.classList.add('justify-end');
+        inner.classList.add('border', 'border-violet-200', 'bg-violet-100', 'text-violet-950', 'rounded-br-md');
+      } else {
+        wrap.classList.add('justify-center');
+        inner.classList.add('border', 'border-red-200', 'bg-red-50', 'text-red-900', 'text-center', 'rounded-xl');
+      }
+
+      wrap.appendChild(inner);
+      chatScroll.appendChild(wrap);
+      scrollChatToBottom();
+    }
+
+    /** @param {File | null | undefined} imageFile */
+    async function uploadImageToDify(imageFile) {
+      if (!imageFile) return null;
+      const fd = new FormData();
+      fd.append('file', imageFile, imageFile.name);
+      fd.append('user', DIFY_USER);
+      const res = await fetch(DIFY_FILES_UPLOAD_URL, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${DIFY_API_KEY.trim()}`,
+        },
+        body: fd,
+      });
+      const rawText = await res.text();
+      let json = null;
+      try {
+        json = rawText ? JSON.parse(rawText) : null;
+      } catch {
+        json = null;
+      }
+      if (!res.ok) {
+        const msg = json?.message || json?.code || rawText?.slice(0, 200) || res.statusText;
+        throw new Error(`上传图片失败 HTTP ${res.status}: ${msg}`);
+      }
+      const id = json?.id;
+      if (typeof id !== 'string' || !id.length) {
+        throw new Error('上传成功但未返回文件 id');
+      }
+      return id;
+    }
+
+    /**
+     * Chatflow blocking：请求体使用顶层 query；响应体读取 answer（字符串）。
+     * @param {File | File[] | null | undefined} imageFileOrFiles
+     */
+    async function callDifyChatMessage(message, roleLabel, imageFileOrFiles) {
+      let filesPayload = null;
+      const fileList = [];
+      if (imageFileOrFiles) {
+        if (Array.isArray(imageFileOrFiles)) {
+          for (const f of imageFileOrFiles) {
+            if (f instanceof File) fileList.push(f);
+          }
+        } else if (imageFileOrFiles instanceof File) {
+          fileList.push(imageFileOrFiles);
+        }
+      }
+      if (fileList.length > 0) {
+        const ids = await Promise.all(fileList.map((f) => uploadImageToDify(f)));
+        filesPayload = ids.map((uploadFileId) => ({
+          type: 'image',
+          transfer_method: 'local_file',
+          upload_file_id: uploadFileId,
+        }));
+      }
+      const textPart = (message || '').trim();
+      const queryBody =
+        textPart.length > 0
+          ? `[${roleLabel}] ${textPart}`
+          : `[${roleLabel}] [附图]`;
+      const payload = {
+        query: queryBody,
+        inputs: {},
+        response_mode: 'blocking',
+        user: DIFY_USER,
+      };
+      if (filesPayload && filesPayload.length) {
+        payload.files = filesPayload;
+      }
+      if (conversationId) {
+        payload.conversation_id = conversationId;
+      }
+
+      const res = await fetch(DIFY_API_URL, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${DIFY_API_KEY.trim()}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const rawText = await res.text();
+      let json = null;
+      try {
+        json = rawText ? JSON.parse(rawText) : null;
+      } catch {
+        json = null;
+      }
+
+      if (!res.ok) {
+        const msg = json?.message || json?.code || rawText?.slice(0, 200) || res.statusText;
+        throw new Error(`HTTP ${res.status}: ${msg}`);
+      }
+
+      const { answerText: extracted, cid } = extractChatMessagePayload(json);
+      let answerText = extracted;
+      if (!answerText.trim()) {
+        const hint =
+          (typeof json.message === 'string' && json.message) ||
+          (typeof json.error === 'string' && json.error) ||
+          (typeof json.code === 'string' && json.code);
+        if (hint) {
+          answerText = `（Dify 返回 answer 为空）${hint}`;
+        }
+      }
+      if (cid) {
+        conversationId = cid;
+      }
+      return { answerText, raw: json };
+    }
+
+    /**
+     * @param {'buyer'|'seller'} role
+     */
+    async function flushDebounceBuffer(role) {
+      clearDebounceTimers(role);
+      if (debounceFlushing[role]) return;
+      const parts = debounceBuffers[role];
+      if (!parts.length) return;
+
+      debounceFlushing[role] = true;
+      debounceBuffers[role] = [];
+      debounceFirstTs[role] = null;
+
+      const textMerged = parts
+        .map((p) => (p.text || '').trim())
+        .filter(Boolean)
+        .join('');
+      const imageFiles = parts.map((p) => p.file).filter((f) => f instanceof File);
+      const isBuyer = role === 'buyer';
+      const roleLabel = isBuyer ? '买家' : '卖家';
+
+      if (!textMerged && imageFiles.length === 0) {
+        debounceFlushing[role] = false;
+        return;
+      }
+
+      setLoading(true, role);
+      setDashboard(
+        'neutral',
+        imageFiles.length
+          ? '正在上传图片并请求 Dify（合并发送）…'
+          : '正在请求 Dify Chatflow（合并发送）…',
+      );
+
+      try {
+        const { answerText } = await callDifyChatMessage(
+          textMerged,
+          roleLabel,
+          imageFiles.length ? imageFiles : null,
+        );
+        const normalizedAnswer = typeof answerText === 'string' ? answerText : '';
+        const { display: answerForBubble, progress: flowProgress } =
+          stripWorkflowProgressMarker(normalizedAnswer);
+
+        if (isSilentLikeAnswer(answerForBubble)) {
+          setDashboard('neutral', '');
+          return;
+        }
+
+        const state = detectState(normalizedAnswer);
+        appendBubble(
+          'assistant',
+          '助手回复',
+          answerForBubble || '（answer 为空，请检查 Chatflow 回复节点或 moderation 配置）',
+        );
+        if (flowProgress && typeof flowProgress === 'object') {
+          updateFlowProgressBoard(flowProgress);
+        }
+        if (state === 'success') {
+          setDashboard('success', '检测到 [STATE: SUCCESS]。');
+        } else if (state === 'abnormal') {
+          setDashboard('abnormal', '检测到 [STATE: ABNORMAL]，正在展示异地登录状态。');
+        } else if (state === 'retry') {
+          setDashboard('retry', '检测到 [STATE: RETRY]。');
+        } else {
+          setDashboard(
+            'neutral',
+            DEBUG_SHOW_STATE_MARKERS
+              ? '未在 answer 中检测到 [STATE: SUCCESS/ABNORMAL/RETRY]。若 Chatflow 已用 answer_display 去掉尾标，看板无法从 API 推断；调试可在 Dify「直接回复」末尾临时拼 [DEBUG] 行，或暂时改回输出带尾标的正文。'
+              : '未检测到状态标记，保持中性看板。助手回复已写入聊天记录。',
+          );
+        }
+      } catch (e) {
+        const errMsg = e instanceof Error ? e.message : String(e);
+        appendBubble('system', '系统', errMsg);
+        setDashboard('error', errMsg);
+      } finally {
+        debounceFlushing[role] = false;
+        setLoading(false, role);
+      }
+    }
+
+    function setLoading(isLoading, which) {
+      buyerSend.disabled = isLoading;
+      sellerSend.disabled = isLoading;
+      if (buyerPickImage) buyerPickImage.disabled = isLoading;
+      if (sellerPickImage) sellerPickImage.disabled = isLoading;
+      buyerSend.textContent = isLoading && which === 'buyer' ? '发送中…' : '发送';
+      sellerSend.textContent = isLoading && which === 'seller' ? '发送中…' : '发送';
+    }
+
+    async function handleSend(role) {
+      const isBuyer = role === 'buyer';
+      const inputEl = isBuyer ? buyerInput : sellerInput;
+      const fileInput = isBuyer ? buyerFile : sellerFile;
+      const message = inputEl.value.trim();
+      const imageFile = fileInput?.files?.[0] ?? null;
+      const roleLabel = isBuyer ? '买家' : '卖家';
+
+      if (!message && !imageFile) return;
+
+      if (!DIFY_API_KEY || !String(DIFY_API_KEY).trim()) {
+        appendBubble(
+          'system',
+          '系统',
+          '请在本文件脚本中将 DIFY_API_KEY 设为当前 Dify 应用的 API 密钥（Dify → 该应用 → API 访问）。',
+        );
+        return;
+      }
+
+      let thumbUrl = null;
+      if (imageFile) {
+        thumbUrl = URL.createObjectURL(imageFile);
+      }
+      const displayText =
+        message || (imageFile ? '（仅附图）' : '');
+      appendBubble(isBuyer ? 'buyer' : 'seller', roleLabel, displayText, {
+        thumbnailSrc: thumbUrl,
+      });
+      inputEl.value = '';
+      if (fileInput) fileInput.value = '';
+      syncFileHint(role);
+      if (thumbUrl) {
+        setTimeout(() => URL.revokeObjectURL(thumbUrl), 120000);
+      }
+
+      if (ENABLE_SEND_DEBOUNCE) {
+        debounceBuffers[role].push({ text: message, file: imageFile });
+        scheduleDebounce(role);
+        setDashboard(
+          'neutral',
+          `本侧去抖：${DEBOUNCE_IDLE_MS / 1000}s 内无新消息将合并发送；自首条起最多等 ${DEBOUNCE_MAX_WAIT_MS / 1000}s。`,
+        );
+        return;
+      }
+
+      setLoading(true, role);
+      setDashboard('neutral', imageFile ? '正在上传图片并请求 Dify…' : '正在请求 Dify Chatflow…');
+
+      try {
+        const { answerText } = await callDifyChatMessage(
+          message,
+          roleLabel,
+          imageFile,
+        );
+        const normalizedAnswer = typeof answerText === 'string' ? answerText : '';
+        const { display: answerForBubble, progress: flowProgress } =
+          stripWorkflowProgressMarker(normalizedAnswer);
+
+        if (isSilentLikeAnswer(answerForBubble)) {
+          setDashboard('neutral', '');
+          return;
+        }
+
+        const state = detectState(normalizedAnswer);
+        appendBubble(
+          'assistant',
+          '助手回复',
+          answerForBubble || '（answer 为空，请检查 Chatflow 回复节点或 moderation 配置）',
+        );
+        if (flowProgress && typeof flowProgress === 'object') {
+          updateFlowProgressBoard(flowProgress);
+        }
+        if (state === 'success') {
+          setDashboard('success', '检测到 [STATE: SUCCESS]。');
+        } else if (state === 'abnormal') {
+          setDashboard('abnormal', '检测到 [STATE: ABNORMAL]，正在展示异地登录状态。');
+        } else if (state === 'retry') {
+          setDashboard('retry', '检测到 [STATE: RETRY]。');
+        } else {
+          setDashboard(
+            'neutral',
+            DEBUG_SHOW_STATE_MARKERS
+              ? '未在 answer 中检测到 [STATE: SUCCESS/ABNORMAL/RETRY]。若 Chatflow 已用 answer_display 去掉尾标，看板无法从 API 推断；调试可在 Dify「直接回复」末尾临时拼 [DEBUG] 行，或暂时改回输出带尾标的正文。'
+              : '未检测到状态标记，保持中性看板。助手回复已写入聊天记录。',
+          );
+        }
+      } catch (e) {
+        const errMsg = e instanceof Error ? e.message : String(e);
+        appendBubble('system', '系统', errMsg);
+        setDashboard('error', errMsg);
+      } finally {
+        setLoading(false, role);
+      }
+    }
+
+    document.getElementById('btnNewChat')?.addEventListener('click', () => {
+      resetConversation();
+    });
+
+    buyerSend.addEventListener('click', () => handleSend('buyer'));
+    sellerSend.addEventListener('click', () => handleSend('seller'));
+
+    buyerInput.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' && !ev.shiftKey) {
+        ev.preventDefault();
+        handleSend('buyer');
+      }
+    });
+    sellerInput.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' && !ev.shiftKey) {
+        ev.preventDefault();
+        handleSend('seller');
+      }
+    });
+  </script>
+</body>
+</html>
